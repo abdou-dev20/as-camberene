@@ -3,7 +3,7 @@ import { Check, Crown, Loader2, Vote } from 'lucide-react';
 import useApiResource from '../hooks/useApiResource';
 import { ApiError } from '../lib/api';
 import { IMAGE_PLACEHOLDER, handleImageError } from '../lib/imagePlaceholder';
-import { formatPotmPercent, getCurrentPotm, monthName, PotmCurrent, votePotm } from '../services/site/playerOfMonth.service';
+import { getCurrentPotm, monthName, PotmCurrent, votePotm } from '../services/site/playerOfMonth.service';
 
 const PlayerOfMonthVote: React.FC = () => {
   const { data: poll, loading, reload } = useApiResource<PotmCurrent | null>(
@@ -136,9 +136,11 @@ const PlayerOfMonthVote: React.FC = () => {
 
               {reveal && (
                 <div className="flex shrink-0 flex-col items-end">
-                  <span className="text-2xl font-extrabold text-club-yellow">{formatPotmPercent(nominee.percent)}%</span>
+                  <span className="text-2xl font-extrabold text-club-yellow">{nominee.votes}</span>
+                  <span className="text-xs text-white/50">vote{nominee.votes > 1 ? 's' : ''}</span>
                 </div>
               )}
+
             </button>
           );
         })}
