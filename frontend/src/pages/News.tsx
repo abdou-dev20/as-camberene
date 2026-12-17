@@ -97,6 +97,8 @@ const News: React.FC = () => {
                   kicker={article.category}
                   title={article.title}
                   date={article.publishedAt}
+                  pinned={article.pinned}
+                  hasPdf={Boolean(article.pdf)}
                 />
               ))}
             </div>

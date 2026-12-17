@@ -7,7 +7,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import config from '../config/env';
 import { HttpError, handler } from '../lib/http';
-import { IMAGE_TYPES, MEDIA_PATH, isS3Enabled, putImage } from '../lib/storage';
+import { MEDIA_PATH, UPLOAD_TYPES, isS3Enabled, putImage } from '../lib/storage';
 import { authenticate, requirePermission } from '../middlewares/auth';
 
 const router = Router();
@@ -41,8 +41,16 @@ const hasExpectedSignature = async (filePath: string, mimetype: string): Promise
         return head.toString('ascii', 0, 4) === 'RIFF' && head.toString('ascii', 8, 12) === 'WEBP';
       case 'image/gif':
         return ['GIF87a', 'GIF89a'].includes(head.toString('ascii', 0, 6));
+      case 'application/pdf':
+        return head.toString('ascii', 0, 5) === '%PDF-';
       case 'image/avif':
         return head.toString('ascii', 4, 8) === 'ftyp' && /avif|avis/.test(head.toString('ascii', 8));
+      case 'video/mp4':
+      case 'video/quicktime':
+        // Conteneur ISO/QuickTime : une boîte de premier niveau à l'octet 4.
+        return ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(head.toString('ascii', 4, 8));
+      case 'video/webm':
+        return head.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
       default:
         return false;
     }
@@ -56,12 +64,12 @@ const upload = multer({
     destination: (_req, _file, done) => done(null, destination),
     // Jamais le nom fourni par le navigateur : l'extension vient du type validé.
     filename: (_req, file, done) =>
-      done(null, `${crypto.randomBytes(16).toString('hex')}${IMAGE_TYPES.get(file.mimetype) ?? ''}`),
+      done(null, `${crypto.randomBytes(16).toString('hex')}${UPLOAD_TYPES.get(file.mimetype) ?? ''}`),
   }),
   limits: { fileSize: config.upload.maxBytes, files: 1 },
   fileFilter: (_req, file, done) => {
-    if (!IMAGE_TYPES.has(file.mimetype)) {
-      done(new HttpError(400, 'Format non accepté : JPEG, PNG, WebP, AVIF ou GIF uniquement'));
+    if (!UPLOAD_TYPES.has(file.mimetype)) {
+      done(new HttpError(400, 'Format non accepté : images (JPEG, PNG, WebP, AVIF, GIF), PDF ou vidéos (MP4, WebM, MOV) uniquement'));
       return;
     }
     done(null, true);

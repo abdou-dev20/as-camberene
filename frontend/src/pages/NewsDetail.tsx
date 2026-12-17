@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Calendar, MessageCircle, Send, User } from 'lucide-react';
+import { ArrowLeft, Calendar, Download, ExternalLink, FileText, MessageCircle, Send, User } from 'lucide-react';
 import { useArticle, useArticles } from '../hooks/useContent';
 import { postComment } from '../services/site/content.service';
 import { useAuth } from '../hooks/useAuth';
@@ -198,6 +198,41 @@ const NewsDetail: React.FC = () => {
               <p key={index}>{paragraph}</p>
             ))}
           </div>
+
+          {article.pdf && (
+            <section className="mt-10 overflow-hidden rounded-2xl border border-white/10 bg-black/30">
+              <div className="flex flex-col gap-3 border-b border-white/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="flex min-w-0 items-center gap-2 text-sm font-bold uppercase tracking-wide text-white">
+                  <FileText size={18} className="shrink-0 text-club-yellow" />
+                  <span className="truncate">{article.pdfName || 'Document PDF'}</span>
+                </p>
+                <div className="flex gap-2">
+                  <a
+                    href={article.pdf}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-xs font-bold uppercase text-white hover:bg-white/20"
+                  >
+                    <ExternalLink size={14} /> Ouvrir
+                  </a>
+                  <a
+                    href={article.pdf}
+                    download
+                    className="flex items-center gap-1.5 rounded-full bg-club-yellow px-4 py-2 text-xs font-bold uppercase text-black"
+                  >
+                    <Download size={14} /> Télécharger
+                  </a>
+                </div>
+              </div>
+              {/* Les navigateurs mobiles n'affichent pas un PDF dans une page : on
+                  y garde seulement les boutons ci-dessus. */}
+              <iframe
+                src={`${article.pdf}#view=FitH`}
+                title={article.pdfName || article.title}
+                className="hidden h-[80vh] w-full bg-white md:block"
+              />
+            </section>
+          )}
 
           <div className="mt-10 border-t border-white/10 pt-6">
             <ShareButtons title={article.title} label="Partager cet article" />

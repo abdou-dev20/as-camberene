@@ -84,6 +84,7 @@ const normalizeArticle = (article: ArticleRecord): ArticleRecord => ({
   ...article,
 
   image: siteMediaUrl(article.image),
+  pdf: siteMediaUrl(article.pdf),
   publishedAt: String(article.publishedAt),
   comments: (article.comments ?? []).map(normalizeComment),
 });

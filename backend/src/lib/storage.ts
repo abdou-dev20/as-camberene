@@ -27,7 +27,23 @@ export const IMAGE_TYPES = new Map<string, string>([
   ['image/gif', '.gif'],
 ]);
 
-const TYPE_OF_EXTENSION = new Map([...IMAGE_TYPES].map(([type, extension]) => [extension, type]));
+/** Documents acceptés en plus des images : un journal ou un communiqué en PDF. */
+export const DOCUMENT_TYPES = new Map<string, string>([['application/pdf', '.pdf']]);
+
+/** Vidéos courtes, pour le carrousel de l'accueil. */
+export const VIDEO_TYPES = new Map<string, string>([
+  ['video/mp4', '.mp4'],
+  ['video/webm', '.webm'],
+  ['video/quicktime', '.mov'],
+]);
+
+/** Tout ce que le téléversement accepte : images, documents et vidéos. */
+export const UPLOAD_TYPES = new Map<string, string>([...IMAGE_TYPES, ...DOCUMENT_TYPES, ...VIDEO_TYPES]);
+
+const folderOf = (contentType: string): string =>
+  DOCUMENT_TYPES.has(contentType) ? 'documents' : VIDEO_TYPES.has(contentType) ? 'videos' : 'images';
+
+const TYPE_OF_EXTENSION = new Map([...UPLOAD_TYPES].map(([type, extension]) => [extension, type]));
 
 /** Préfixe public : ce que la base enregistre, et ce que l'API sert. */
 export const MEDIA_PATH = '/media/';
@@ -35,7 +51,7 @@ export const MEDIA_PATH = '/media/';
 // Seules les clés que l'API a elle-même produites sont servies : un chemin
 // arbitraire ne peut pas aller lire ailleurs dans le bucket.
 const IMAGE_KEY =
-  /^images\/\d{4}-\d{2}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|avif|gif)$/;
+  /^(?:images\/\d{4}-\d{2}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|avif|gif)|documents\/\d{4}-\d{2}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf|videos\/\d{4}-\d{2}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:mp4|webm|mov))$/;
 
 export const isImageKey = (key: string): boolean => IMAGE_KEY.test(key);
 
@@ -71,12 +87,13 @@ const s3 = (): { client: S3Client; bucket: string } => {
 
 /** Envoie un fichier déjà validé et renvoie sa clé dans le bucket. */
 export const putImage = async (filePath: string, contentType: string): Promise<string> => {
-  const extension = IMAGE_TYPES.get(contentType);
+  const extension = UPLOAD_TYPES.get(contentType);
   if (!extension) throw new Error(`Format non pris en charge : ${contentType}`);
+  const folder = folderOf(contentType);
 
   const { client: s3Client, bucket } = s3();
   const size = (await stat(filePath)).size;
-  const key = `images/${new Date().toISOString().slice(0, 10)}/${randomUUID()}${extension}`;
+  const key = `${folder}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}${extension}`;
   const body = createReadStream(filePath);
 
   try {
@@ -96,7 +113,14 @@ export const putImage = async (filePath: string, contentType: string): Promise<s
   return key;
 };
 
-export const getImage = (key: string, ifNoneMatch?: string): Promise<GetObjectCommandOutput> => {
+/** `range` : en-tête Range du navigateur, indispensable pour lire une vidéo. */
+export const getImage = (
+  key: string,
+  ifNoneMatch?: string,
+  range?: string
+): Promise<GetObjectCommandOutput> => {
   const { client: s3Client, bucket } = s3();
-  return s3Client.send(new GetObjectCommand({ Bucket: bucket, Key: key, IfNoneMatch: ifNoneMatch }));
+  return s3Client.send(
+    new GetObjectCommand({ Bucket: bucket, Key: key, IfNoneMatch: ifNoneMatch, Range: range })
+  );
 };

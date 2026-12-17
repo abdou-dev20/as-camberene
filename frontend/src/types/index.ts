@@ -74,6 +74,11 @@ export interface Article {
   publishedAt: string;
   author: string;
   status?: 'draft' | 'published';
+  /** Épinglée : toujours affichée en tête des actualités. */
+  pinned?: boolean;
+  /** Document PDF joint (journal, communiqué). */
+  pdf?: string;
+  pdfName?: string;
   comments: Comment[];
 }
 

@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  ExternalLink,
   MapPin,
   Pause,
   Play,
@@ -14,10 +15,12 @@ import {
 import { useArticles, useHeroSlides, useLegends, useMatches, useProducts } from '../hooks/useContent';
 import { formatCFA } from '../lib/currency';
 import { formatDayMonth } from '../lib/dates';
-import { formatVideoTime, youtubeId } from '../lib/youtube';
+import { formatVideoTime } from '../lib/youtube';
+import { isControllable, parseVideo } from '../lib/videoSource';
 import { handleImageError } from '../lib/imagePlaceholder';
 import ArticleCard from '../components/ui/ArticleCard';
 import HeroVideo from '../components/ui/HeroVideo';
+import HeroFileVideo from '../components/ui/HeroFileVideo';
 import Rail from '../components/ui/Rail';
 import SectionHeader from '../components/ui/SectionHeader';
 import NewsTicker from '../components/ui/NewsTicker';
@@ -43,15 +46,22 @@ const Home: React.FC = () => {
   const slides = useMemo(
     () =>
       heroSlides.map((item) => {
-        const id = item.youtube ? youtubeId(item.youtube) : null;
-        return { ...item, videoId: id && !unavailable.includes(id) ? id : null };
+        const video = parseVideo(item.youtube);
+        return { ...item, video: video && !unavailable.includes(video.url) ? video : null };
       }),
     [heroSlides, unavailable]
   );
 
   const activeIndex = slides.length > 0 ? Math.min(slide, slides.length - 1) : 0;
   const active = slides[activeIndex];
-  const isVideo = Boolean(active?.videoId);
+  // YouTube et fichiers : lecture pilotée (pause, son, durée, fin).
+  // Vimeo, Dailymotion et réseaux sociaux : lecteur intégré, sans contrôle.
+  const isVideo = isControllable(active?.video ?? null);
+  const embed = active?.video && !isVideo ? active.video : null;
+  const markUnavailable = useCallback(
+    (url: string) => setUnavailable((current) => (current.includes(url) ? current : [...current, url])),
+    []
+  );
 
   const goTo = useCallback(
     (index: number) => {
@@ -65,9 +75,10 @@ const Home: React.FC = () => {
 
   useEffect(() => {
     if (!playing || isVideo) return undefined;
-    const timer = setInterval(() => goTo(activeIndex + 1), 6000);
+    // Une vidéo intégrée a le temps d'être vue avant la diapositive suivante.
+    const timer = setInterval(() => goTo(activeIndex + 1), embed ? 30000 : 6000);
     return () => clearInterval(timer);
-  }, [playing, isVideo, activeIndex, goTo]);
+  }, [playing, isVideo, embed, activeIndex, goTo]);
 
   const onVideoTime = useCallback((current: number, duration: number) => {
     setProgress({ current, duration });
@@ -94,33 +105,53 @@ const Home: React.FC = () => {
             aria-hidden={index !== activeIndex}
             className={`absolute inset-0 transition-opacity duration-1000 ${
               index === activeIndex ? 'opacity-100' : 'opacity-0'
-            } ${item.image || item.videoId ? '' : 'band-green'}`}
+            } ${item.image || (item.video && item.video.kind !== 'post') ? '' : 'band-green'}`}
           >
-            {item.videoId ? (
+            {item.video?.kind === 'youtube' ? (
               index === activeIndex && (
               <HeroVideo
-                videoId={item.videoId}
+                videoId={item.video.id}
                 active
                 playing={playing}
                 muted={muted}
                 onTime={onVideoTime}
                 onEnded={() => goTo(index + 1)}
-                onUnavailable={() =>
-                  setUnavailable((current) =>
-                    current.includes(item.videoId!) ? current : [...current, item.videoId!]
-                  )
-                }
+                onUnavailable={() => markUnavailable(item.video!.url)}
               />
               )
-            ) : (
-              item.image && (
-                <img
-                  src={item.image}
-                  alt=""
-                  onError={handleImageError}
-                  className="h-full w-full object-cover"
-                />
+            ) : item.video?.kind === 'background' ? (
+              index === activeIndex && (
+                <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                  <iframe
+                    src={item.video.src}
+                    title={item.title}
+                    allow="autoplay; fullscreen; picture-in-picture"
+                    className="absolute left-1/2 top-1/2 h-[56.25vw] min-h-full w-[177.78vh] min-w-full -translate-x-1/2 -translate-y-1/2 border-0"
+                  />
+                </div>
               )
+            ) : (
+              <>
+                {item.image && (
+                  <img
+                    src={item.image}
+                    alt=""
+                    onError={handleImageError}
+                    className="h-full w-full object-cover"
+                  />
+                )}
+                {item.video?.kind === 'file' && index === activeIndex && (
+                  <HeroFileVideo
+                    src={item.video.src}
+                    playing={playing}
+                    muted={muted}
+                    loop={slides.length === 1}
+                    onTime={onVideoTime}
+                    onEnded={() => goTo(index + 1)}
+                    onUnavailable={() => markUnavailable(item.video!.url)}
+                  />
+                )}
+              </>
             )}
           </div>
         ))}
@@ -166,6 +197,21 @@ const Home: React.FC = () => {
               {active.linkLabel}
               <ChevronRight size={16} />
             </Link>
+          </div>
+        )}
+
+        {/* Facebook, Instagram, TikTok : la publication dans un cadre, sur les
+            grands écrans ; ailleurs, le lien « Voir sur … » en bas suffit. */}
+        {embed?.kind === 'post' && (
+          <div className="absolute right-24 top-1/2 z-20 hidden -translate-y-1/2 xl:block">
+            <iframe
+              key={embed.src}
+              src={embed.src}
+              title={`${embed.provider} — ${active.title}`}
+              allow="autoplay; encrypted-media; clipboard-write; picture-in-picture; web-share"
+              allowFullScreen
+              className="h-[min(70vh,640px)] w-[380px] rounded-2xl border border-white/20 bg-white shadow-2xl"
+            />
           </div>
         )}
 
@@ -247,7 +293,7 @@ const Home: React.FC = () => {
                 {playing ? <Pause size={16} /> : <Play size={16} />}
               </button>
               <a
-                href={`https://www.youtube.com/watch?v=${active.videoId}`}
+                href={active.video!.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="transition-opacity hover:opacity-70"
@@ -264,14 +310,27 @@ const Home: React.FC = () => {
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => setPlaying(!playing)}
-              aria-label={playing ? 'Mettre le carrousel en pause' : 'Relancer le carrousel'}
-              className="text-white opacity-80 transition-opacity hover:opacity-100"
-            >
-              {playing ? <Pause size={16} /> : <Play size={16} />}
-            </button>
+            <div className="flex items-center gap-3 text-sm leading-[1.4] text-white">
+              <button
+                type="button"
+                onClick={() => setPlaying(!playing)}
+                aria-label={playing ? 'Mettre le carrousel en pause' : 'Relancer le carrousel'}
+                className="text-white opacity-80 transition-opacity hover:opacity-100"
+              >
+                {playing ? <Pause size={16} /> : <Play size={16} />}
+              </button>
+              {embed && (
+                <a
+                  href={embed.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 transition-opacity hover:opacity-70"
+                >
+                  Voir sur {embed.provider}
+                  <ExternalLink size={14} />
+                </a>
+              )}
+            </div>
           )}
         </div>
       </section>
@@ -469,6 +528,8 @@ const Home: React.FC = () => {
                 kicker={article.category}
                 title={article.title}
                 date={article.publishedAt}
+                pinned={article.pinned}
+                hasPdf={Boolean(article.pdf)}
                 wide={(index + 1) % 3 === 0}
               />
             ))}

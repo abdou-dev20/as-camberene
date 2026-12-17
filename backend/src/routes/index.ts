@@ -61,7 +61,8 @@ router.use(
     permission: 'articles:write',
     createSchema: articleSchema,
     updateSchema: articlePatchSchema,
-    defaultSort: '-publishedAt',
+    // Les actualités épinglées passent devant, puis les plus récentes.
+    defaultSort: '-pinned -publishedAt',
     publicFilter: { status: 'published' },
     searchable: ['title', 'excerpt', 'content'],
     filters: ['category', 'status'],

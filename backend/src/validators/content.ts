@@ -29,6 +29,9 @@ export const articleSchema = Joi.object({
   publishedAt: Joi.date().default(() => new Date()),
   author: Joi.string().trim().max(120).default('ASC Cambérène'),
   status: Joi.string().valid('draft', 'published').default('draft'),
+  pinned: Joi.boolean().default(false),
+  pdf: Joi.string().allow('').max(500).default(''),
+  pdfName: Joi.string().trim().allow('').max(200).default(''),
 });
 
 export const productSchema = Joi.object({

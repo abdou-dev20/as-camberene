@@ -19,18 +19,27 @@ const statusOf = (error: unknown): number | undefined =>
   error instanceof S3ServiceException ? error.$metadata.httpStatusCode : undefined;
 
 router.get(
-  /^\/(images\/.+)$/,
+  /^\/((?:images|documents|videos)\/.+)$/,
   handler(async (req, res) => {
     const key = (req.params as Record<string, string>)[0];
     if (!isS3Enabled() || !isImageKey(key)) throw notFound('Image introuvable');
 
+    // Les lecteurs vidéo (Safari surtout) lisent le fichier par morceaux. Seule
+    // une plage simple est transmise au bucket ; le reste est ignoré.
+    const rangeHeader = req.get('range');
+    const range = rangeHeader && /^bytes=\d*-\d*$/.test(rangeHeader) ? rangeHeader : undefined;
+
     let object;
     try {
-      object = await getImage(key, req.get('if-none-match'));
+      object = await getImage(key, req.get('if-none-match'), range);
     } catch (error) {
       const status = statusOf(error);
       if (status === 304) {
         res.status(304).end();
+        return;
+      }
+      if (status === 416) {
+        res.status(416).end();
         return;
       }
       if (status === 404) throw notFound('Image introuvable');
@@ -45,11 +54,15 @@ router.get(
       // après avoir vérifié le contenu : rien de ce que le bucket renvoie ne
       // peut faire passer l'image pour une page HTML.
       'Content-Type': contentTypeOf(key),
+      ...(key.endsWith('.pdf') ? { 'Content-Disposition': 'inline' } : {}),
       'Cache-Control': 'public, max-age=31536000, immutable',
+      'Accept-Ranges': 'bytes',
+      ...(object.ContentRange ? { 'Content-Range': object.ContentRange } : {}),
       ...(object.ContentLength !== undefined ? { 'Content-Length': String(object.ContentLength) } : {}),
       ...(object.ETag ? { ETag: object.ETag } : {}),
       ...(object.LastModified ? { 'Last-Modified': object.LastModified.toUTCString() } : {}),
     });
+    if (object.ContentRange) res.status(206);
 
     if (req.method === 'HEAD') {
       body.destroy();

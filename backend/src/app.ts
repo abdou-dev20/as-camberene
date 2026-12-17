@@ -68,6 +68,22 @@ export const createApp = (): Application => {
     res.json({ success: true, service: 'asc-camberene-api', timestamp: new Date().toISOString() });
   });
 
+  // Les PDF joints aux actualités s'affichent dans la page de l'article : le
+  // site doit pouvoir les encadrer, ce que helmet interdit par défaut. On ne
+  // l'autorise qu'au site lui-même, et seulement pour les PDF.
+  const pdfFrameAncestors = [
+    "'self'",
+    ...config.corsOrigins,
+    ...(config.isProduction ? [] : ['http://localhost:*', 'http://127.0.0.1:*']),
+  ].join(' ');
+  app.use(['/uploads', '/media'], (req, res, next) => {
+    if (req.path.toLowerCase().endsWith('.pdf')) {
+      res.removeHeader('X-Frame-Options');
+      res.setHeader('Content-Security-Policy', `frame-ancestors ${pdfFrameAncestors}`);
+    }
+    next();
+  });
+
   // /uploads : images écrites sur le disque, avant RustFS ou sans lui. Gardé
   // tant que des contenus y font référence.
   app.use('/uploads', express.static(config.upload.dir, { maxAge: '30d', index: false }));

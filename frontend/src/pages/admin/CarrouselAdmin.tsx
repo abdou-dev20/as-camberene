@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Clapperboard, Eye, EyeOff, Plus, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Clapperboard, Eye, EyeOff, Film, Loader2, Plus, X } from 'lucide-react';
 import useEditableResource from '../../hooks/useEditableResource';
-import { heroSlides as heroApi, HeroSlideRecord } from '../../services/site/content.service';
+import { heroSlides as heroApi, HeroSlideRecord, uploadImage } from '../../services/site/content.service';
 import { AdminEmpty, AdminError, AdminLoading } from '../../components/admin/AdminFeedback';
 import ImageField from '../../components/admin/ImageField';
 import { ApiError } from '../../lib/api';
-import { youtubeId } from '../../lib/youtube';
+import { VideoSource, parseVideo } from '../../lib/videoSource';
 import { handleImageError } from '../../lib/imagePlaceholder';
 import AdminConfirmDelete from '../../components/admin/AdminConfirmDelete';
 
@@ -18,6 +18,33 @@ const EMPTY_FORM = {
   linkLabel: 'En savoir plus',
   isVisible: true,
 };
+
+const VIDEO_HINTS: Record<VideoSource['kind'], string> = {
+  youtube: 'Vidéo reconnue — elle passera en fond, à la place de la photo.',
+  file: 'Fichier vidéo — il passera en fond, à la place de la photo. Préférez une vidéo courte (moins de 50 Mo) en MP4.',
+  background: 'Vidéo reconnue — elle passera en fond, sans le son ni les commandes.',
+  post: 'Publication reconnue — ces réseaux n’autorisent pas la lecture en fond : elle s’affiche dans un cadre par-dessus la photo (grands écrans), avec un lien « Voir sur … ». Ajoutez une photo de fond.',
+};
+
+const VideoPreview: React.FC<{ video: VideoSource }> = ({ video }) => (
+  <div className="mt-2 flex items-center gap-3 rounded-lg border border-white/10 bg-white/5 p-2">
+    {video.kind === 'youtube' ? (
+      <img
+        src={`https://img.youtube.com/vi/${video.id}/mqdefault.jpg`}
+        alt=""
+        onError={handleImageError}
+        className="h-12 w-20 shrink-0 rounded object-cover"
+      />
+    ) : video.kind === 'file' ? (
+      <video src={video.src} muted playsInline preload="metadata" className="h-12 w-20 shrink-0 rounded bg-black object-cover" />
+    ) : (
+      <span className="flex h-12 w-20 shrink-0 items-center justify-center rounded bg-black/40 text-[10px] font-semibold text-white">
+        {video.provider}
+      </span>
+    )}
+    <p className={`text-[11px] ${video.kind === 'post' ? 'text-amber-200' : 'text-green-300'}`}>{VIDEO_HINTS[video.kind]}</p>
+  </div>
+);
 
 const CarrouselAdmin: React.FC = () => {
   const {
@@ -39,7 +66,25 @@ const CarrouselAdmin: React.FC = () => {
   const [reordering, setReordering] = useState(false);
   const [reorderError, setReorderError] = useState<ApiError | null>(null);
 
-  const detectedVideo = useMemo(() => youtubeId(form.youtube), [form.youtube]);
+  const detectedVideo = useMemo(() => parseVideo(form.youtube), [form.youtube]);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoUploadError, setVideoUploadError] = useState('');
+
+  const uploadVideo = async (file: File | undefined) => {
+    if (!file) return;
+    setVideoUploading(true);
+    setVideoUploadError('');
+    try {
+      const url = await uploadImage(file);
+      setForm((f) => ({ ...f, youtube: url }));
+    } catch (cause) {
+      setVideoUploadError(cause instanceof ApiError ? cause.fullMessage : 'Téléversement impossible');
+    } finally {
+      setVideoUploading(false);
+      if (videoInputRef.current) videoInputRef.current.value = '';
+    }
+  };
 
   const openCreate = () => {
     setEditingId(null);
@@ -148,7 +193,8 @@ const CarrouselAdmin: React.FC = () => {
       ) : (
         <div className="space-y-3">
           {slides.map((slide, index) => {
-            const videoId = slide.youtube ? youtubeId(slide.youtube) : null;
+            const video = parseVideo(slide.youtube);
+            const videoId = video?.kind === 'youtube' ? video.id : null;
             const visible = slide.isVisible ?? true;
 
             return (
@@ -178,9 +224,9 @@ const CarrouselAdmin: React.FC = () => {
                       Fond vert
                     </div>
                   )}
-                  {videoId && (
+                  {video && (
                     <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold text-white">
-                      Vidéo
+                      Vidéo · {video.provider === 'Vidéo' ? 'fichier' : video.provider}
                     </span>
                   )}
                 </div>
@@ -192,9 +238,9 @@ const CarrouselAdmin: React.FC = () => {
                   <p className="line-clamp-2 font-medium text-white">{slide.title}</p>
                   <p className="mt-1 truncate text-[11px] text-white/40">
                     {slide.linkLabel} → {slide.link}
-                    {slide.youtube && !videoId && (
+                    {slide.youtube && !video && (
                       <span className="ml-2 text-amber-300">
-                        lien YouTube non reconnu — la photo sera affichée
+                        lien vidéo non reconnu — la photo sera affichée
                       </span>
                     )}
                   </p>
@@ -307,31 +353,41 @@ const CarrouselAdmin: React.FC = () => {
 
               <div>
                 <label htmlFor="hero-youtube" className="mb-1 block text-white/60">
-                  Vidéo YouTube <span className="text-white/30">— facultatif</span>
+                  Vidéo <span className="text-white/30">— facultatif : YouTube, Facebook, Instagram, TikTok, Vimeo, Dailymotion ou fichier</span>
                 </label>
-                <input
-                  id="hero-youtube"
-                  value={form.youtube}
-                  onChange={(event) => setForm((f) => ({ ...f, youtube: event.target.value }))}
-                  placeholder="https://youtu.be/… ou l’identifiant de la vidéo"
-                  className={field}
-                />
+                <div className="flex gap-2">
+                  <input
+                    id="hero-youtube"
+                    value={form.youtube}
+                    onChange={(event) => setForm((f) => ({ ...f, youtube: event.target.value }))}
+                    placeholder="Coller le lien de la vidéo ou de la publication"
+                    className={field}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    disabled={videoUploading}
+                    className="flex shrink-0 items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-white hover:bg-white/20 disabled:opacity-50"
+                  >
+                    {videoUploading ? <Loader2 size={14} className="animate-spin" /> : <Film size={14} />}
+                    {videoUploading ? 'Envoi…' : 'Fichier'}
+                  </button>
+                  <input
+                    ref={videoInputRef}
+                    type="file"
+                    accept="video/mp4,video/webm,video/quicktime"
+                    className="hidden"
+                    onChange={(event) => void uploadVideo(event.target.files?.[0])}
+                  />
+                </div>
+                {videoUploadError && <p className="mt-2 text-[11px] text-red-300">{videoUploadError}</p>}
                 {form.youtube.trim() && (
                   detectedVideo ? (
-                    <div className="mt-2 flex items-center gap-3 rounded-lg border border-white/10 bg-white/5 p-2">
-                      <img
-                        src={`https://img.youtube.com/vi/${detectedVideo}/mqdefault.jpg`}
-                        alt=""
-                        onError={handleImageError}
-                        className="h-12 w-20 rounded object-cover"
-                      />
-                      <p className="text-[11px] text-green-300">
-                        Vidéo reconnue — elle passera à la place de la photo.
-                      </p>
-                    </div>
+                    <VideoPreview video={detectedVideo} />
                   ) : (
                     <p className="mt-2 text-[11px] text-amber-300">
-                      Lien non reconnu : la diapositive affichera la photo.
+                      Lien non reconnu : la diapositive affichera la photo. Pour TikTok, utilisez le lien complet
+                      (tiktok.com/@compte/video/…), pas le lien court.
                     </p>
                   )
                 )}

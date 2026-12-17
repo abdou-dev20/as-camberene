@@ -21,6 +21,9 @@ export interface IArticle extends Document {
   publishedAt: Date;
   author: string;
   status: 'draft' | 'published';
+  pinned: boolean;
+  pdf: string;
+  pdfName: string;
   comments: IComment[];
 }
 
@@ -53,6 +56,11 @@ const articleSchema = new Schema<IArticle>(
     publishedAt: { type: Date, default: Date.now, index: true },
     author: { type: String, default: 'ASC Cambérène', trim: true, maxlength: 120 },
     status: { type: String, enum: ['draft', 'published'], default: 'draft', index: true },
+    /** Épinglée : toujours affichée avant les autres actualités. */
+    pinned: { type: Boolean, default: false, index: true },
+    /** Document joint (journal, communiqué), servi sous /media ou /uploads. */
+    pdf: { type: String, default: '', maxlength: 500 },
+    pdfName: { type: String, default: '', trim: true, maxlength: 200 },
     comments: { type: [commentSchema], default: [] },
   },
   {
