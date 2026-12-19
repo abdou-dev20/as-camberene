@@ -113,7 +113,7 @@ const ArticlesAdmin: React.FC = () => {
       {loading ? (
         <AdminLoading label="Chargement des actualités…" />
       ) : (
-      <div className="rounded-2xl border border-white/10 bg-white/[0.02] backdrop-blur-xl overflow-hidden">
+      <div className="rounded-2xl border border-white/10 bg-white/[0.02] backdrop-blur-xl overflow-x-auto">
         <table className="min-w-full text-sm">
           <thead className="text-white/60 uppercase tracking-wide text-xs">
             <tr>
@@ -127,8 +127,8 @@ const ArticlesAdmin: React.FC = () => {
           <tbody className="divide-y divide-white/5 text-white/70">
             {filtered.map(a => (
               <tr key={a.id} className="hover:bg-white/5">
-                <td className="py-3 px-4">
-                  <p className="font-medium text-white line-clamp-1 flex items-center gap-1.5">
+                <td className="py-3 px-4 max-w-xs cursor-pointer" onClick={()=>openEdit(a)} title="Modifier cette actualité">
+                  <p className="font-medium text-white line-clamp-1 flex items-center gap-1.5 hover:text-club-yellow">
                     {a.pinned && <Pin size={12} className="shrink-0 text-club-yellow" aria-label="Épinglée" />}
                     {a.pdf && <FileText size={12} className="shrink-0 text-white/60" aria-label="PDF joint" />}
                     <span className="truncate">{a.title}</span>
@@ -144,7 +144,7 @@ const ArticlesAdmin: React.FC = () => {
                     <span className="px-2 py-1 rounded-full bg-green-500/20 text-green-300 text-[10px] font-semibold">Publié</span>
                   )}
                 </td>
-                <td className="py-3 px-4 text-right space-x-2">
+                <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
                   <button
                     onClick={()=>void update(a.id, { pinned: !a.pinned })}
                     disabled={saving}
@@ -153,7 +153,7 @@ const ArticlesAdmin: React.FC = () => {
                   >
                     {a.pinned ? <PinOff size={12}/> : <Pin size={12}/>}{a.pinned ? 'Épinglée' : 'Épingler'}
                   </button>
-                  <button onClick={()=>openEdit(a)} className="text-xs px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20">Éditer</button>
+                  <button onClick={()=>openEdit(a)} className="text-xs px-3 py-1.5 rounded-full bg-club-yellow/20 text-club-yellow hover:bg-club-yellow/30">Éditer</button>
                   <button onClick={()=>setConfirmDelete(a.id)} className="text-xs px-3 py-1.5 rounded-full bg-red-500/30 text-red-200 hover:bg-red-500/40">Supprimer</button>
                 </td>
               </tr>
